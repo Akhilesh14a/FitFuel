@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FitFuel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f7f4;--card:#fff;--tx:#1d2420;--mu:#6b756e;--ac:#1f8a5b;--ac2:#e8f4ee;--bd:#dfe4de;--warn:#d9822b;--bad:#c9473d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121613;--card:#1b211d;--tx:#e8ede9;--mu:#98a39b;--ac:#3ec98a;--ac2:#1f3328;--bd:#2c352f;--warn:#e69a4c;--bad:#e5645a}}
+:root[data-theme="dark"]{--bg:#121613;--card:#1b211d;--tx:#e8ede9;--mu:#98a39b;--ac:#3ec98a;--ac2:#1f3328;--bd:#2c352f;--warn:#e69a4c;--bad:#e5645a}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;padding-bottom:70px}
+#app{max-width:760px;margin:0 auto;padding:12px}
+h1{font-size:19px;margin:4px 0 10px}h2{font-size:15px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:12px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;border:0;background:none;color:var(--mu);padding:12px 4px;font:inherit;font-size:13px}
+nav button.on{color:var(--ac);font-weight:700}
+input,select,textarea{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px;width:100%;min-width:0}
+textarea{min-height:64px;resize:vertical}
+button.b{background:var(--ac);color:#fff;border:0;border-radius:9px;padding:9px 13px;font:inherit;font-weight:600}
+button.g{background:var(--ac2);color:var(--ac);border:0;border-radius:9px;padding:8px 11px;font:inherit}
+button.x{background:none;border:0;color:var(--bad);font-size:18px;padding:0 4px}
+button:disabled{opacity:.6}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+label{font-size:12px;color:var(--mu);display:block;margin-bottom:2px}
+.bar{height:9px;background:var(--bd);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac)}
+.mu{color:var(--mu);font-size:13px}.big{font-size:24px;font-weight:700}
+.item{display:grid;grid-template-columns:1fr 62px 52px auto;gap:6px;align-items:center;margin:6px 0}
+.item.w{grid-template-columns:1fr 56px 62px auto}
+.scr{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px;min-width:460px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:right}td:first-child,th:first-child{text-align:left}
+.pos{color:var(--bad)}.neg{color:var(--ac)}
+.chart{display:flex;align-items:flex-end;gap:2px;height:120px;position:relative;border-bottom:1px solid var(--bd)}
+.chart div.c{flex:1;background:var(--ac);border-radius:3px 3px 0 0;min-height:1px}
+.tl{position:absolute;left:0;right:0;border-top:1px dashed var(--warn)}
+.err{color:var(--bad);font-size:13px}
+</style></head><body><div id="app"></div><nav id="nav"></nav>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const pd=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
+const monday=s=>{const d=pd(s);d.setDate(d.getDate()-((d.getDay()+6)%7));return ymd(d)};
+const r0=x=>Math.round(x),r1=x=>Math.round(x*10)/10,r2=x=>Math.round(x*100)/100;
+const todayS=()=>ymd(new Date());
+const MEALS=['Breakfast','Lunch','Dinner','Snacks & Tea'];
+let S={p:{sex:'m',age:30,h:170,w:95,act:1.2,tw:85,kgw:0.5,calO:'',protO:'',maintO:''},days:{},wts:{}};
+try{const t=localStorage.getItem('ft1');if(t)S=Object.assign(S,JSON.parse(t))}catch(e){}
+const save=()=>{try{localStorage.setItem('ft1',JSON.stringify(S))}catch(e){}};
+let tab='log',date=todayS(),pick=false,month=todayS().slice(0,7),mode='food',meal='Breakfast',txt='',wtxt='',dF=[],dW=[],busy='',msg='';
+let msg2='',exportTxt='',clr=false;
+function doImport(str){try{const o=JSON.parse(str);if(!o||typeof o!=='object'||(!o.days&&!o.wts))throw 0;let nd=0,nw=0;Object.keys(o.days||{}).forEach(d=>{S.days[d]=o.days[d];nd++});Object.keys(o.wts||{}).forEach(d=>{S.wts[d]=o.wts[d];nw++});if(o.p)S.p=Object.assign(S.p,o.p);save();msg2='Imported '+nd+' days and '+nw+' weigh-ins.'}catch(e){msg2='That does not look like a FitFuel backup.'}render()}
+const day=d=>S.days[d]||(S.days[d]={food:[],work:[]});
+const curW=()=>{const k=Object.keys(S.wts).sort();return k.length?S.wts[k[k.length-1]]:+S.p.w};
+function calc(){const p=S.p,w=curW();const bmr=10*w+6.25*p.h-5*p.age+(p.sex=='m'?5:-161);
+ const maint=+p.maintO||r0(bmr*p.act);const auto=r0(maint-p.kgw*7700/7);const cal=+p.calO||auto;
+ const prot=+p.protO||r0(w*1.8);const wk=p.kgw>0?Math.max(0,(w-p.tw)/p.kgw):0;return{bmr:r0(bmr),maint,auto,cal,prot,wk,w}}
+const stepCal=x=>(x.stepsCal!==undefined&&x.stepsCal!=='')?(+x.stepsCal||0):r0((+x.steps||0)*curW()*0.00057);
+const kmOf=s=>r2((+s||0)*(+S.p.h||170)*0.415/100000);
+function tot(d){const x=S.days[d]||{food:[],work:[]};let c=0,p=0,cb=0,f=0,b=0;x.food.forEach(i=>{c+=+i.cal||0;p+=+i.p||0;cb+=+i.c||0;f+=+i.f||0});x.work.forEach(i=>b+=+i.cal||0);b+=stepCal(x);return{c,p,cb,f,b,n:x.food.length}}
+const getWorkerUrl=()=>{try{return localStorage.getItem('ft_worker_url')||''}catch(e){return ''}};
+async function ask(prompt){const url=getWorkerUrl().trim();if(!url)throw new Error('Add your Cloudflare Worker URL in Goals > AI settings first.');
+ const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt})});
+ let j={};try{j=await r.json()}catch(e){}
+ if(!r.ok)throw new Error(j.error||('AI request failed ('+r.status+'). Check your Worker URL and deployment.'));
+ if(!j.result)throw new Error('The AI returned an unexpected response. Please try again.');
+ return typeof j.result==='string'?JSON.parse(j.result.replace(/```json|```/g,'').trim()):j.result}
+async function est(){busy='food';msg='';render();
+ try{const q=mode=='food'?'Estimate nutrition for these foods with portions (assume typical home portions if unspecified): ':'This is a recipe with ingredients and quantities. Compute nutrition PER SERVING (use the servings stated, else assume 1): ';
+ const r=await ask(q+txt+'\nReturn ONLY JSON: {"items":[{"name":string,"cal":number,"p":number,"c":number,"f":number}]} where cal=kcal, p/c/f=grams of protein/carbs/fat. One item per food (or one item for the recipe per serving).');
+ dF=(r.items||r).map(i=>({meal,name:i.name,cal:r0(i.cal),p:r1(i.p),c:r1(i.c||0),f:r1(i.f||0)}))}catch(e){msg=e.message||'AI failed. Add manually.'}busy='';render()}
+async function estW(){const K=calc();busy='work';msg='';render();
+ try{const r=await ask('Body weight '+K.w+' kg, height '+S.p.h+' cm, age '+S.p.age+'. Estimate calories burned (net exercise kcal, excluding resting metabolism) for each workout with duration: '+wtxt+'\nReturn ONLY JSON: {"items":[{"name":string,"mins":number,"cal":number}]}');
+ dW=(r.items||r).map(i=>({name:i.name,mins:r0(i.mins),cal:r0(i.cal)}))}catch(e){msg=e.message||'AI failed. Add manually.'}busy='';render()}
+function weeks(){const all=Object.keys(S.days).filter(d=>tot(d).n||tot(d).b).concat(Object.keys(S.wts)).filter(d=>d>='2020-01-01'&&d<=todayS()).sort();if(!all.length)return[];
+ const out=[];const end=monday(todayS());let m=monday(all[0]);if(m<addD(end,-560))m=addD(end,-560);while(m<=end){out.push(m);m=addD(m,7)}return out.reverse()}
+function wAt(d){const k=Object.keys(S.wts).filter(x=>x<=d).sort();return k.length?{d:k[k.length-1],w:S.wts[k[k.length-1]]}:null}
+function weekStat(m){const K=calc();let c=0,b=0,n=0,pr=0;for(let i=0;i<7;i++){const t=tot(addD(m,i));if(t.n){n++;c+=t.c;b+=t.b;pr+=(t.c-K.maint-t.b)/7700}}
+ const a=wAt(m),z=wAt(addD(m,7));return{m,n,avg:n?c/n:0,b,pr,meas:a&&z&&z.d>a.d?z.w-a.w:null}}
+const fc=v=>v==null?'—':(v>0?'+':'')+r2(v);
+const getL=l=>l=='dF'?dF:l=='dW'?dW:l=='food'?day(date).food:day(date).work;
+const A={
+ tab:t=>{tab=t.dataset.v;render()},
+ shift:t=>{date=addD(date,+t.dataset.v);render()},
+ today:()=>{date=todayS();pick=false;render()},
+ pick:()=>{pick=!pick;render()},
+ setDate:t=>{if(t.value>='2020-01-01')date=t.value;render()},
+ mode:t=>{mode=t.value},meal:t=>{meal=t.value},
+ txt:t=>{txt=t.value},wtxt:t=>{wtxt=t.value},
+ est:()=>est(),estW:()=>estW(),
+ addD:t=>{const l=t.dataset.l;if(l=='dF')dF.push({meal,name:'',cal:0,p:0,c:0,f:0});else dW.push({name:'',mins:30,cal:0});render()},
+ commit:t=>{const l=t.dataset.l,x=day(date);if(l=='dF'){x.food.push(...dF);dF=[];txt=''}else{x.work.push(...dW);dW=[];wtxt=''}save();render()},
+ edit:t=>{const l=t.dataset.l,it=getL(l)[+t.dataset.k];if(!it)return;it[t.dataset.f]=t.type=='number'?+t.value:t.value;save();if(t.type=='number'&&(l=='food'||l=='work'))render()},
+ rm:t=>{getL(t.dataset.l).splice(+t.dataset.k,1);save();render()},
+ steps:t=>{const x=day(date);x.steps=Math.max(0,+t.value||0);delete x.stepsCal;save();render()},
+ stepsCal:t=>{const x=day(date);if(t.value==='')delete x.stepsCal;else x.stepsCal=+t.value;save();render()},
+ stepsLive:t=>{const v=+t.value;$('#sd').textContent=kmOf(v);$('#sv').textContent=v.toLocaleString();$('#sk').textContent=r0(v*curW()*0.00057)},
+ saveW:()=>{const v=parseFloat($('#wi').value);if(v)S.wts[date]=v;else delete S.wts[date];save();render()},
+ prof:t=>{const v=t.value;S.p[t.dataset.f]=v===''?'':(isNaN(+v)?v:+v);save();render()},
+ month:t=>{month=t.value||month;render()},
+ goDay:t=>{date=t.dataset.v;tab='log';render()},
+ workerurl:t=>{try{localStorage.setItem('ft_worker_url',t.value.trim())}catch(e){}msg2=t.value.trim()?'Worker URL saved on this device.':'Worker URL cleared.';render()},
+ exp:async()=>{const j=JSON.stringify(S);try{const d=await claude.use('downloads');if(!d)throw 0;await d.save({filename:'fitfuel-backup-'+todayS()+'.json',data:j});msg2='Backup saved.'}catch(e){exportTxt=j;msg2='Download not available here. Copy the text below and keep it somewhere safe.'}render()},
+ showTxt:()=>{exportTxt=JSON.stringify(S);msg2='Select all the text below and copy it.';render()},
+ impFile:t=>{const f=t.files[0];if(!f)return;const r=new FileReader();r.onload=()=>doImport(r.result);r.readAsText(f)},
+ impPaste:()=>doImport($('#pj').value),
+ clear:()=>{if(clr){S={p:S.p,days:{},wts:{}};save();clr=false;msg2='All logs deleted.'}else{clr=true}render()}
+};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-c]');if(t&&A[t.dataset.c])A[t.dataset.c](t)});
+document.addEventListener('change',e=>{const t=e.target.closest('[data-h]');if(t&&A[t.dataset.h])A[t.dataset.h](t)});
+document.addEventListener('input',e=>{const t=e.target.closest('[data-i]');if(t&&A[t.dataset.i])A[t.dataset.i](t)});
+function render(){const K=calc();$('#nav').innerHTML=[['log','Today'],['goal','Goals'],['week','Weekly'],['mon','Monthly']].map(([k,l])=>`<button data-c="tab" data-v="${k}" class="${tab==k?'on':''}">${l}</button>`).join('');
+ try{$('#app').innerHTML='<h1>🔥 FitFuel</h1>'+({log:vLog,goal:vGoal,week:vWeek,mon:vMon}[tab])(K)}catch(e){$('#app').innerHTML='<div class="card err">Something went wrong: '+esc(e.message)+'</div>'}}
+const itemRow=(l,k,i,w,f2,f3)=>`<div class="item ${w?'w':''}"><input value="${esc(i.name)}" data-h="edit" data-l="${l}" data-k="${k}" data-f="name"><input type="number" value="${i[f2]}" data-h="edit" data-l="${l}" data-k="${k}" data-f="${f2}"><input type="number" value="${i[f3]}" data-h="edit" data-l="${l}" data-k="${k}" data-f="${f3}"><button class="x" data-c="rm" data-l="${l}" data-k="${k}">×</button></div>`;
+function vLog(K){const t=tot(date),x=day(date),net=t.c-K.maint-t.b,pc=Math.min(100,t.c/K.cal*100),pp=Math.min(100,t.p/K.prot*100),isT=date==todayS();
+ const lbl=pd(date).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'short'});
+ return `<div class="card"><div class="row" style="justify-content:space-between"><b>${isT?'Today · ':''}${lbl}</b><span><button class="g" data-c="pick">${pick?'Close':'Other date'}</button>${isT?'':' <button class="g" data-c="today">Today</button>'}</span></div>
+ ${pick?`<div class="row"><button class="g" data-c="shift" data-v="-1">‹</button><input type="date" value="${date}" max="${todayS()}" data-h="setDate"><button class="g" data-c="shift" data-v="1">›</button></div>`:''}
+ <div class="row" style="justify-content:space-between"><span><span class="big">${r0(t.c)}</span> <span class="mu">/ ${K.cal} kcal</span></span><span class="mu">Protein ${r0(t.p)} / ${K.prot} g</span></div>
+ <div class="bar"><i style="width:${pc}%;${t.c>K.cal?'background:var(--warn)':''}"></i></div><div style="height:6px"></div><div class="bar"><i style="width:${pp}%;background:#4a7fd1"></i></div>
+ <p class="mu">Carbs ${r0(t.cb)}g · Fat ${r0(t.f)}g · Workout + steps burn ${r0(t.b)} kcal</p>
+ <p style="margin:4px 0"><b>Net: ${net>0?'+':''}${r0(net)} kcal</b> <span class="mu">(food − maintenance ${K.maint} − workout)</span><br>Predicted ${net>0?'gain':'loss'}: <b class="${net>0?'pos':'neg'}">${r2(Math.abs(net)/7700)} kg</b></p></div>
+ <div class="card"><h2>Add food</h2><div class="row"><select data-h="mode" style="flex:1"><option value="food" ${mode=='food'?'selected':''}>Foods with portions</option><option value="recipe" ${mode=='recipe'?'selected':''}>Recipe (per serving)</option></select>
+ <select data-h="meal" style="flex:1">${MEALS.map(m=>`<option ${m==meal?'selected':''}>${m}</option>`).join('')}</select></div>
+ <textarea data-i="txt" placeholder="e.g. 2 chapati, 150g chicken curry, 1 cup rice. Or a recipe: 50g moong dal, 40g soya, 150g rice, 1 tbsp oil, 100g veggies, 1 serving">${esc(txt)}</textarea>
+ <div class="row"><button class="b" data-c="est" ${busy?'disabled':''}>${busy=='food'?'Estimating…':'✨ Estimate with AI'}</button><button class="g" data-c="addD" data-l="dF">+ Manual</button></div>
+ ${msg&&busy==''?`<div class="err">${esc(msg)}</div>`:''}
+ ${dF.length?`<p class="mu">Review and edit (name · kcal · protein g):</p>${dF.map((i,k)=>itemRow('dF',k,i,0,'cal','p')).join('')}<button class="b" data-c="commit" data-l="dF">Add to log</button>`:''}</div>
+ ${x.food.length?`<div class="card"><h2>Food log</h2>${MEALS.map(m=>{const it=x.food.map((i,k)=>[i,k]).filter(([i])=>i.meal==m);return it.length?`<div class="mu" style="margin-top:6px">${m} · ${r0(it.reduce((a,[i])=>a+ +i.cal,0))} kcal</div>`+it.map(([i,k])=>itemRow('food',k,i,0,'cal','p')).join(''):''}).join('')}</div>`:''}
+ <div class="card"><h2>Workout done</h2><textarea data-i="wtxt" placeholder="e.g. Chest + triceps weights 60 min, treadmill walk 20 min">${esc(wtxt)}</textarea>
+ <div class="row"><button class="b" data-c="estW" ${busy?'disabled':''}>${busy=='work'?'Calculating…':'✨ Calculate burn with AI'}</button><button class="g" data-c="addD" data-l="dW">+ Manual</button></div>
+ ${dW.length?`<p class="mu">Edit if needed (activity · min · kcal):</p>${dW.map((i,k)=>itemRow('dW',k,i,1,'mins','cal')).join('')}<button class="b" data-c="commit" data-l="dW">Add workout</button>`:''}
+ ${x.work.map((i,k)=>itemRow('work',k,i,1,'mins','cal')).join('')}</div>
+ <div class="card"><h2>Daily steps</h2><div class="row" style="justify-content:space-between"><span><span class="big" id="sd">${kmOf(x.steps)}</span> <span class="mu">km</span></span><span><span class="big" id="sv">${(+x.steps||0).toLocaleString()}</span> <span class="mu">steps</span></span></div><div class="mu">≈ <b id="sk">${stepCal(x)}</b> kcal burned</div><input type="range" min="0" max="30000" step="250" value="${+x.steps||0}" data-i="stepsLive" data-h="steps" style="padding:0"><div class="row"><div style="flex:1"><label>Exact steps</label><input type="number" value="${x.steps||''}" data-h="steps"></div><div style="flex:1"><label>Calories override (blank = auto)</label><input type="number" value="${x.stepsCal??''}" data-h="stepsCal"></div></div><p class="mu">Auto estimate scales with your weight (about 0.04 kcal per step at 70 kg). Distance assumes a stride of about 0.415 × your height.</p></div>
+ <div class="card"><h2>Weigh-in</h2><div class="row"><input type="number" step="0.1" id="wi" placeholder="kg" value="${S.wts[date]||''}" style="flex:1"><button class="b" data-c="saveW">Save weight</button></div><p class="mu">Weigh at the same time each week (e.g. Monday morning) for the best comparison.</p></div>`}
+function vGoal(K){const p=S.p,f=(k,l,st='')=>`<div><label>${l}</label><input type="number" ${st} value="${esc(p[k])}" data-h="prof" data-f="${k}"></div>`;
+ return `<div class="card"><h2>Your profile</h2><div class="grid"><div><label>Sex</label><select data-h="prof" data-f="sex"><option value="m" ${p.sex=='m'?'selected':''}>Male</option><option value="f" ${p.sex=='f'?'selected':''}>Female</option></select></div>${f('age','Age')}${f('h','Height (cm)')}${f('w','Start weight (kg)','step="0.1"')}${f('tw','Target weight (kg)','step="0.1"')}${f('kgw','Loss goal (kg/week)','step="0.05"')}
+ <div><label>Daily-life activity (excl. logged workouts)</label><select data-h="prof" data-f="act">${[[1.2,'Sedentary'],[1.375,'Light'],[1.55,'Moderate'],[1.725,'Very active']].map(([v,l])=>`<option value="${v}" ${p.act==v?'selected':''}>${l} (×${v})</option>`).join('')}</select></div></div></div>
+ <div class="card"><h2>Calculated plan</h2><p>BMR <b>${K.bmr}</b> kcal · Maintenance <b>${K.maint}</b> kcal · Daily target <b>${K.cal}</b> kcal · Protein <b>${K.prot}</b> g</p>
+ <p>Current weight <b>${r1(K.w)} kg</b> → target <b>${p.tw} kg</b>${K.wk?`: about <b>${Math.ceil(K.wk)} weeks</b> at ${p.kgw} kg/week (around ${pd(addD(todayS(),Math.ceil(K.wk)*7)).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})})`:''}</p>
+ ${p.kgw*1>1?'<p class="err">Over 1 kg/week is aggressive; consider a slower pace.</p>':''}
+ <p class="mu">Custom overrides (leave blank to use calculated values; auto target is ${K.auto} kcal):</p><div class="grid">${f('maintO','Maintenance kcal')}${f('calO','Daily target kcal')}${f('protO','Protein target g')}</div></div>
+ <div class="card"><h2>AI settings · Groq</h2><p class="mu">Paste your deployed Cloudflare Worker URL here. Your Groq API key stays in Cloudflare Secrets and is never stored in this app.</p><input type="url" inputmode="url" placeholder="https://fitfuel-ai.YOUR-SUBDOMAIN.workers.dev" value="${esc(getWorkerUrl())}" data-h="workerurl"><p class="mu">Save by leaving the field. Food and workout estimates use Groq through your Worker. Manual entry remains available if AI is unavailable.</p></div>
+ <div class="card"><h2>Backup & restore</h2><p class="mu">Save a backup of all your logs, weigh-ins and goals, or restore one. Importing merges into your current data (same dates are replaced).</p><div class="row"><button class="b" data-c="exp">Export backup</button><button class="g" data-c="showTxt">Show text to copy</button><label class="g" style="display:inline-block;margin:0">Import file<input type="file" accept=".json,.txt" data-h="impFile" style="display:none"></label></div>${exportTxt?`<textarea readonly>${esc(exportTxt)}</textarea>`:''}<textarea id="pj" placeholder="Or paste backup text here"></textarea><div class="row"><button class="g" data-c="impPaste">Import pasted text</button></div>${msg2?`<p class="mu">${esc(msg2)}</p>`:''}<div class="row"><button class="g" data-c="clear" style="color:var(--bad)">${clr?'Tap again to delete ALL logs':'Clear all logs'}</button></div></div>`}
+function wChart(K){const k=Object.keys(S.wts).filter(d=>d>='2020-01-01'&&d<=todayS()).sort(),tw=+S.p.tw;if(!k.length)return '<div class="card"><h2>Weight vs target</h2><p class="mu">Save weigh-ins on the Today tab to see your graph.</p></div>';
+ const pts=k.map(d=>({t:pd(d).getTime(),w:S.wts[d]})),last=pts[pts.length-1],D=864e5;
+ const endT=K.wk>0&&K.wk<260?last.t+K.wk*7*D:last.t,t0=pts[0].t,t1=Math.max(endT,last.t,t0+7*D);
+ const vals=pts.map(p=>p.w).concat(tw?[tw]:[]),mn=Math.floor(Math.min(...vals)-1),mx=Math.ceil(Math.max(...vals)+1);
+ const W=340,H=200,pl=34,pr=10,pt=10,pb=24,x=t=>pl+(t-t0)/(t1-t0)*(W-pl-pr),y=w=>pt+(mx-w)/(mx-mn)*(H-pt-pb);
+ const fd=t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+ const grid=[0,1,2,3].map(i=>{const v=mn+(mx-mn)*i/3;return `<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--bd)"/><text x="${pl-4}" y="${y(v)+4}" font-size="10" text-anchor="end" fill="var(--mu)">${r0(v)}</text>`}).join('');
+ const line=pts.map(p=>x(p.t)+','+y(p.w)).join(' ');
+ const proj=K.wk>0&&K.wk<260&&tw&&last.w>tw?`<line x1="${x(last.t)}" y1="${y(last.w)}" x2="${x(endT)}" y2="${y(tw)}" stroke="var(--warn)" stroke-width="2" stroke-dasharray="3 4"/>`:'';
+ const tgt=tw?`<line x1="${pl}" x2="${W-pr}" y1="${y(tw)}" y2="${y(tw)}" stroke="var(--bad)" stroke-dasharray="6 4"/><text x="${W-pr}" y="${y(tw)-4}" font-size="10" text-anchor="end" fill="var(--bad)">Target ${tw} kg</text>`:'';
+ const chg=last.w-pts[0].w;
+ return `<div class="card"><h2>Weight vs target</h2><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${grid}${tgt}${proj}<polyline points="${line}" fill="none" stroke="var(--ac)" stroke-width="2.5"/>${pts.map(p=>`<circle cx="${x(p.t)}" cy="${y(p.w)}" r="3.5" fill="var(--ac)"/>`).join('')}<text x="${pl}" y="${H-6}" font-size="10" fill="var(--mu)">${fd(t0)}</text><text x="${W-pr}" y="${H-6}" font-size="10" text-anchor="end" fill="var(--mu)">${fd(t1)}</text></svg>
+ <p class="mu">Green: your weigh-ins · red dashed: target · orange dotted: projected path at ${S.p.kgw} kg/week</p>
+ <div class="grid"><div><div class="mu">Current</div><div class="big">${r1(last.w)} kg</div></div><div><div class="mu">Change so far</div><div class="big ${chg>0?'pos':'neg'}">${fc(r1(chg))}</div></div><div><div class="mu">To target</div><div class="big">${tw?r1(Math.max(0,last.w-tw))+' kg':'—'}</div></div></div></div>`}
+function vWeek(K){const ws=weeks().map(weekStat);if(!ws.length)return wChart(K)+'<div class="card">Log food or weigh-ins to see weekly comparisons.</div>';
+ const mx=Math.max(.3,...ws.flatMap(w=>[Math.abs(w.pr),Math.abs(w.meas||0)]));
+ return wChart(K)+`<div class="card"><h2>Predicted vs measured weight change (kg)</h2><p class="mu">Predicted = (intake − maintenance − workout) ÷ 7700. Measured = next week's weigh-in minus this week's. Negative = loss.</p><div class="scr"><table><tr><th>Week of</th><th>Days</th><th>Avg kcal</th><th>Burn</th><th>Predicted</th><th>Measured</th><th>Gap</th></tr>
+ ${ws.map(w=>`<tr><td>${w.m.slice(5)}</td><td>${w.n}</td><td>${r0(w.avg)}</td><td>${r0(w.b)}</td><td class="${w.pr>0?'pos':'neg'}">${fc(w.n?w.pr:null)}</td><td class="${w.meas>0?'pos':'neg'}">${fc(w.meas)}</td><td>${w.meas!=null&&w.n?fc(w.meas-w.pr):'—'}</td></tr>`).join('')}</table></div></div>
+ <div class="card"><h2>Chart</h2>${ws.slice(0,8).reverse().map(w=>`<div class="mu" style="margin-top:6px">${w.m.slice(5)}</div><div class="bar"><i style="width:${Math.abs(w.pr)/mx*100}%;background:${w.pr>0?'var(--bad)':'var(--ac)'}"></i></div><div class="bar" style="margin-top:2px"><i style="width:${Math.abs(w.meas||0)/mx*100}%;background:#4a7fd1"></i></div>`).join('')}<p class="mu">Top bar: predicted · blue: measured. Judge trends over 3–4 weeks; daily water weight causes noise.</p></div>`}
+function vMon(K){const [y,m]=month.split('-').map(Number),n=new Date(y,m,0).getDate(),ds=[...Array(n)].map((_,i)=>month+'-'+String(i+1).padStart(2,'0'));
+ const L=ds.filter(d=>tot(d).n),s=f=>L.reduce((a,d)=>a+f(d),0),avgC=L.length?s(d=>tot(d).c)/L.length:0,avgP=L.length?s(d=>tot(d).p)/L.length:0,ok=L.filter(d=>tot(d).c<=K.cal).length,pr=s(d=>(tot(d).c-K.maint-tot(d).b)/7700),mxv=Math.max(K.cal*1.3,...ds.map(d=>tot(d).c));
+ const wk=Object.keys(S.wts).filter(d=>d.startsWith(month)).sort();
+ return `<div class="card"><input type="month" value="${month}" data-h="month">
+ <div class="grid" style="margin-top:10px"><div><div class="mu">Days logged</div><div class="big">${L.length}/${n}</div></div><div><div class="mu">Avg kcal</div><div class="big">${r0(avgC)}</div></div><div><div class="mu">Avg protein</div><div class="big">${r0(avgP)}g</div></div><div><div class="mu">Days ≤ target</div><div class="big">${ok}</div></div><div><div class="mu">Workout burn</div><div class="big">${r0(s(d=>tot(d).b))}</div></div><div><div class="mu">Predicted change</div><div class="big ${pr>0?'pos':'neg'}">${fc(pr)} kg</div></div>
+ <div><div class="mu">Measured change</div><div class="big">${wk.length>1?fc(S.wts[wk[wk.length-1]]-S.wts[wk[0]])+' kg':'—'}</div></div></div></div>
+ <div class="card"><h2>Daily calories vs target</h2><div class="chart">${ds.map(d=>`<div class="c" title="${d}: ${r0(tot(d).c)}" style="height:${tot(d).c/mxv*100}%;${tot(d).c>K.cal?'background:var(--warn)':''}"></div>`).join('')}<div class="tl" style="bottom:${K.cal/mxv*100}%"></div></div><p class="mu">Dashed line = ${K.cal} kcal target. Orange = over target.</p></div>
+ <div class="card scr"><table><tr><th>Date</th><th>kcal</th><th>Protein</th><th>Burn</th><th>Net</th></tr>${L.map(d=>{const t=tot(d),nt=t.c-K.maint-t.b;return `<tr data-c="goDay" data-v="${d}"><td>${d.slice(5)}</td><td>${r0(t.c)}</td><td>${r0(t.p)}</td><td>${r0(t.b)}</td><td class="${nt>0?'pos':'neg'}">${nt>0?'+':''}${r0(nt)}</td></tr>`}).join('')||'<tr><td>No data this month</td></tr>'}</table></div>`}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!pick&&date!=todayS()&&tab=='log'&&!txt&&!dF.length){date=todayS();render()}});
+render();
+</script></body></html>
