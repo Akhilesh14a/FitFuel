@@ -58,18 +58,56 @@ function calc(){const p=S.p,w=curW();const bmr=10*w+6.25*p.h-5*p.age+(p.sex=='m'
 const stepCal=x=>(x.stepsCal!==undefined&&x.stepsCal!=='')?(+x.stepsCal||0):r0((+x.steps||0)*curW()*0.00057);
 const kmOf=s=>r2((+s||0)*(+S.p.h||170)*0.415/100000);
 function tot(d){const x=S.days[d]||{food:[],work:[]};let c=0,p=0,cb=0,f=0,b=0;x.food.forEach(i=>{c+=+i.cal||0;p+=+i.p||0;cb+=+i.c||0;f+=+i.f||0});x.work.forEach(i=>b+=+i.cal||0);b+=stepCal(x);return{c,p,cb,f,b,n:x.food.length}}
+const gk=()=>{try{return localStorage.getItem('ft_gkey')||''}catch(e){return ''}};
 const getKey=()=>{try{return localStorage.getItem('ft_key')||''}catch(e){return ''}};
-async function ask(prompt){const k=getKey();if(!k)throw new Error('Add your Anthropic API key in Goals > AI settings, or enter items manually.');
- const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:1000,messages:[{role:'user',content:prompt+'\nReturn ONLY the JSON, no other text.'}]})});
- if(!r.ok)throw new Error('AI request failed ('+r.status+'). Check your API key and internet.');
- const j=await r.json();const t=(j.content||[]).map(c=>c.text||'').join('');return JSON.parse(t.replace(/```json|```/g,'').trim())}
+const hasAI=()=>!!(gk()||getKey());
+const parseJ=t=>JSON.parse(t.replace(/```json|```/g,'').trim());
+async function ask(prompt){const full=prompt+'\nReturn ONLY the JSON, no other text.';
+ if(gk()){const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':gk()},body:JSON.stringify({contents:[{parts:[{text:full}]}],generationConfig:{responseMimeType:'application/json'}})});
+  if(!r.ok)throw new Error('Gemini '+r.status);const j=await r.json();return parseJ(j.candidates[0].content.parts.map(p=>p.text||'').join(''))}
+ const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':getKey(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:1000,messages:[{role:'user',content:full}]})});
+ if(!r.ok)throw new Error('Claude '+r.status);const j=await r.json();return parseJ((j.content||[]).map(c=>c.text||'').join(''))}
+/* built-in offline food list: [keywords, kcal/100g, protein, carbs, fat, grams per piece/serving, grams per cup] */
+const FOODS=[
+[['chapati','chappathi','chapathi','roti','phulka'],260,8,50,3.5,40],[['paratha'],300,7,40,12,80],[['dosa'],168,4,29,3.7,90],[['idli'],148,4,30,0.5,40],
+[['brown rice'],123,2.7,26,1,150,160],[['biryani'],170,7,22,6,250],[['rice'],130,2.7,28,0.3,150,160],
+[['moong dal','dhal','dal','lentil','sambar'],105,7,16,2,150,200],[['rajma','chole','chickpea','legume'],120,6,17,3,150,180],
+[['chicken curry'],150,15,4,8,150],[['chicken breast'],165,31,0,3.6,120],[['chicken'],190,27,0,8,120],[['mutton','lamb'],200,18,4,12,120],[['fish'],140,18,3,6,120],
+[['egg white'],52,11,0.7,0.2,33],[['egg','omelette'],143,12.6,0.7,9.5,50],[['paneer'],265,18,1.2,20,80],[['soya','soy chunk','soy'],345,52,33,0.5,30],
+[['whey','protein powder','protein shake'],400,80,8,6,30],[['oatmeal','porridge','oats meal'],120,5,17,3.5,250,240],[['oats'],389,16.9,66,6.9,40],
+[['milk'],61,3.2,4.8,3.3,200,240],[['curd','dahi','yogurt','yoghurt'],61,3.5,4.7,3.3,150,240],[['tea','chai'],40,1,6,1.3,150,150],[['coffee'],45,1.2,6,1.5,150,150],
+[['banana'],89,1.1,23,0.3,118],[['apple'],52,0.3,14,0.2,180],[['orange'],47,0.9,12,0.1,130],[['mango'],60,0.8,15,0.4,200],
+[['upma'],150,3.5,24,4.5,200],[['poha'],130,2.5,23,3,200],[['bread','toast'],265,9,49,3.2,30],[['peanut butter'],588,25,20,50,16],[['peanut'],567,26,16,49,30],[['almond','nuts','cashew'],579,21,22,50,28],
+[['vegetable','veggie','sabzi','veg curry','veg'],70,2.5,9,3,100],[['salad'],25,1.5,4,0.3,100],[['potato','aloo'],87,2,20,0.1,150],
+[['ghee'],900,0,0,100,14],[['oil'],884,0,0,100,14],[['sugar'],387,0,100,0,5],[['biscuit','cookie'],450,6,70,16,12],[['chips'],536,7,53,35,30],[['samosa'],262,4,24,17,60],[['pizza'],266,11,33,10,110],[['burger'],250,13,30,9,200]];
+function localFood(text){const parts=text.toLowerCase().split(/[\n,;+&]|\band\b/).map(x=>x.trim()).filter(Boolean),items=[],miss=[];
+ parts.forEach(sx=>{let f=null,bl=0;FOODS.forEach(F=>F[0].forEach(k=>{if(sx.includes(k)&&k.length>bl){f=F;bl=k.length}}));
+  if(!f){miss.push(sx);return}
+  const m=sx.match(/(\d+(?:\.\d+)?|half)\s*(kg|gms?|grams?|g|ml|cups?|glass(?:es)?|tbsp|tsp|tablespoons?|teaspoons?|bowls?)?\b/);
+  const q=m?(m[1]=='half'?0.5:+m[1]):1,u=m&&m[2]?m[2]:'';let g;
+  if(/^(kg)/.test(u))g=q*1000;else if(/^(g|gm|gram|ml)/.test(u))g=q;else if(/^cup/.test(u))g=q*(f[6]||150);else if(/^glass/.test(u))g=q*250;else if(/^(tbsp|tablespoon)/.test(u))g=q*(f[5]<=14?f[5]:15);else if(/^(tsp|teaspoon)/.test(u))g=q*5;else if(/^bowl/.test(u))g=q*200;else g=q*f[5];
+  const k=g/100;items.push({meal,name:sx.charAt(0).toUpperCase()+sx.slice(1),cal:r0(f[1]*k),p:r1(f[2]*k),c:r1(f[3]*k),f:r1(f[4]*k)})});
+ return{items,miss}}
+const METS=[[['hiit','circuit'],8],[['skipping','jump rope','rope'],11],[['running','run','jog'],9.8],[['cycling','cycle','bike'],7.5],[['swim'],7],[['stair'],8],[['walk','treadmill','steps'],3.8],[['abs','core','plank'],3.8],[['cardio'],6],[['yoga'],2.5],[['stretch'],2.3],[['dance','zumba'],5],[['football','soccer','cricket','badminton','tennis'],6],[['chest','back','leg','shoulder','trap','bicep','tricep','arm','weight','gym','strength','lift'],4.5]];
+function localWork(text){const K=calc();return text.toLowerCase().split(/[\n,;]/).map(x=>x.trim()).filter(Boolean).map(sx=>{let met=4,bl=0;METS.forEach(([ks,v])=>ks.forEach(k=>{if(sx.includes(k)&&k.length>bl){met=v;bl=k.length}}));
+ const m=sx.match(/(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/);let mins=30;if(m)mins=/^h/.test(m[2])?+m[1]*60:+m[1];
+ return{name:sx.charAt(0).toUpperCase()+sx.slice(1),mins:r0(mins),cal:r0((met-1)*K.w*mins/60)}})}
 async function est(){busy='food';msg='';render();
- try{const q=mode=='food'?'Estimate nutrition for these foods with portions (assume typical home portions if unspecified): ':'This is a recipe with ingredients and quantities. Compute nutrition PER SERVING (use the servings stated, else assume 1): ';
- const r=await ask(q+txt+'\nReturn ONLY JSON: {"items":[{"name":string,"cal":number,"p":number,"c":number,"f":number}]} where cal=kcal, p/c/f=grams of protein/carbs/fat. One item per food (or one item for the recipe per serving).');
- dF=(r.items||r).map(i=>({meal,name:i.name,cal:r0(i.cal),p:r1(i.p),c:r1(i.c||0),f:r1(i.f||0)}))}catch(e){msg=e.message||'AI failed. Add manually.'}busy='';render()}
+ try{if(!hasAI())throw new Error('nokey');
+ const q=mode=='food'?'Estimate nutrition for these foods with portions (assume typical home portions if unspecified): ':'This is a recipe with ingredients and quantities. Compute nutrition PER SERVING (use the servings stated, else assume 1): ';
+ const r=await ask(q+txt+'\nReturn JSON: {"items":[{"name":string,"cal":number,"p":number,"c":number,"f":number}]} where cal=kcal, p/c/f=grams of protein/carbs/fat. One item per food (or one item for the recipe per serving).');
+ dF=(r.items||r).map(i=>({meal,name:i.name,cal:r0(i.cal),p:r1(i.p),c:r1(i.c||0),f:r1(i.f||0)}))}
+ catch(e){const L=localFood(txt);let it=L.items;
+  if(mode=='recipe'&&it.length){const sv=(txt.toLowerCase().match(/(\d+)\s*serv/)||[0,1])[1]||1;const t=it.reduce((a,i)=>({cal:a.cal+i.cal,p:a.p+i.p,c:a.c+i.c,f:a.f+i.f}),{cal:0,p:0,c:0,f:0});it=[{meal,name:'Recipe (per serving)',cal:r0(t.cal/sv),p:r1(t.p/sv),c:r1(t.c/sv),f:r1(t.f/sv)}]}
+  dF=it;L.miss.forEach(x=>dF.push({meal,name:x,cal:0,p:0,c:0,f:0}));
+  msg=(e.message=='nokey'?'Offline estimate (no AI key). ':'AI unavailable ('+e.message+'), used the built-in food list. ')+(L.miss.length?'Not found: '+L.miss.join(', ')+'. Fill those in manually.':'Check the values before adding.')}
+ busy='';render()}
 async function estW(){const K=calc();busy='work';msg='';render();
- try{const r=await ask('Body weight '+K.w+' kg, height '+S.p.h+' cm, age '+S.p.age+'. Estimate calories burned (net exercise kcal, excluding resting metabolism) for each workout with duration: '+wtxt+'\nReturn ONLY JSON: {"items":[{"name":string,"mins":number,"cal":number}]}');
- dW=(r.items||r).map(i=>({name:i.name,mins:r0(i.mins),cal:r0(i.cal)}))}catch(e){msg=e.message||'AI failed. Add manually.'}busy='';render()}
+ try{if(!hasAI())throw new Error('nokey');
+ const r=await ask('Body weight '+K.w+' kg, height '+S.p.h+' cm, age '+S.p.age+'. Estimate calories burned (net exercise kcal, excluding resting metabolism) for each workout with duration: '+wtxt+'\nReturn JSON: {"items":[{"name":string,"mins":number,"cal":number}]}');
+ dW=(r.items||r).map(i=>({name:i.name,mins:r0(i.mins),cal:r0(i.cal)}))}
+ catch(e){dW=localWork(wtxt);msg=(e.message=='nokey'?'Offline estimate (no AI key). ':'AI unavailable ('+e.message+'), used a built-in estimate. ')+'Edit the numbers if needed.'}
+ busy='';render()}
 function weeks(){const all=Object.keys(S.days).filter(d=>tot(d).n||tot(d).b).concat(Object.keys(S.wts)).filter(d=>d>='2020-01-01'&&d<=todayS()).sort();if(!all.length)return[];
  const out=[];const end=monday(todayS());let m=monday(all[0]);if(m<addD(end,-560))m=addD(end,-560);while(m<=end){out.push(m);m=addD(m,7)}return out.reverse()}
 function wAt(d){const k=Object.keys(S.wts).filter(x=>x<=d).sort();return k.length?{d:k[k.length-1],w:S.wts[k[k.length-1]]}:null}
@@ -97,6 +135,7 @@ const A={
  prof:t=>{const v=t.value;S.p[t.dataset.f]=v===''?'':(isNaN(+v)?v:+v);save();render()},
  month:t=>{month=t.value||month;render()},
  goDay:t=>{date=t.dataset.v;tab='log';render()},
+ gkey:t=>{try{localStorage.setItem('ft_gkey',t.value.trim())}catch(e){}msg2=t.value.trim()?'Gemini key saved on this device only.':'Gemini key removed.';render()},
  apikey:t=>{try{localStorage.setItem('ft_key',t.value.trim())}catch(e){}msg2=t.value.trim()?'API key saved on this device only.':'API key removed.';render()},
  exp:async()=>{const j=JSON.stringify(S);try{const d=await claude.use('downloads');if(!d)throw 0;await d.save({filename:'fitfuel-backup-'+todayS()+'.json',data:j});msg2='Backup saved.'}catch(e){exportTxt=j;msg2='Download not available here. Copy the text below and keep it somewhere safe.'}render()},
  showTxt:()=>{exportTxt=JSON.stringify(S);msg2='Select all the text below and copy it.';render()},
@@ -126,7 +165,7 @@ function vLog(K){const t=tot(date),x=day(date),net=t.c-K.maint-t.b,pc=Math.min(1
  ${dF.length?`<p class="mu">Review and edit (name · kcal · protein g):</p>${dF.map((i,k)=>itemRow('dF',k,i,0,'cal','p')).join('')}<button class="b" data-c="commit" data-l="dF">Add to log</button>`:''}</div>
  ${x.food.length?`<div class="card"><h2>Food log</h2>${MEALS.map(m=>{const it=x.food.map((i,k)=>[i,k]).filter(([i])=>i.meal==m);return it.length?`<div class="mu" style="margin-top:6px">${m} · ${r0(it.reduce((a,[i])=>a+ +i.cal,0))} kcal</div>`+it.map(([i,k])=>itemRow('food',k,i,0,'cal','p')).join(''):''}).join('')}</div>`:''}
  <div class="card"><h2>Workout done</h2><textarea data-i="wtxt" placeholder="e.g. Chest + triceps weights 60 min, treadmill walk 20 min">${esc(wtxt)}</textarea>
- <div class="row"><button class="b" data-c="estW" ${busy?'disabled':''}>${busy=='work'?'Calculating…':'✨ Calculate burn with AI'}</button><button class="g" data-c="addD" data-l="dW">+ Manual</button></div>
+ <div class="row"><button class="b" data-c="estW" ${busy?'disabled':''}>${busy=='work'?'Calculating…':'✨ Calculate burn with AI'}</button><button class="g" data-c="addD" data-l="dW">+ Manual</button></div>${msg&&busy==''?`<div class="err">${esc(msg)}</div>`:''}
  ${dW.length?`<p class="mu">Edit if needed (activity · min · kcal):</p>${dW.map((i,k)=>itemRow('dW',k,i,1,'mins','cal')).join('')}<button class="b" data-c="commit" data-l="dW">Add workout</button>`:''}
  ${x.work.map((i,k)=>itemRow('work',k,i,1,'mins','cal')).join('')}</div>
  <div class="card"><h2>Daily steps</h2><div class="row" style="justify-content:space-between"><span><span class="big" id="sd">${kmOf(x.steps)}</span> <span class="mu">km</span></span><span><span class="big" id="sv">${(+x.steps||0).toLocaleString()}</span> <span class="mu">steps</span></span></div><div class="mu">≈ <b id="sk">${stepCal(x)}</b> kcal burned</div><input type="range" min="0" max="30000" step="250" value="${+x.steps||0}" data-i="stepsLive" data-h="steps" style="padding:0"><div class="row"><div style="flex:1"><label>Exact steps</label><input type="number" value="${x.steps||''}" data-h="steps"></div><div style="flex:1"><label>Calories override (blank = auto)</label><input type="number" value="${x.stepsCal??''}" data-h="stepsCal"></div></div><p class="mu">Auto estimate scales with your weight (about 0.04 kcal per step at 70 kg). Distance assumes a stride of about 0.415 × your height.</p></div>
@@ -138,7 +177,7 @@ function vGoal(K){const p=S.p,f=(k,l,st='')=>`<div><label>${l}</label><input typ
  <p>Current weight <b>${r1(K.w)} kg</b> → target <b>${p.tw} kg</b>${K.wk?`: about <b>${Math.ceil(K.wk)} weeks</b> at ${p.kgw} kg/week (around ${pd(addD(todayS(),Math.ceil(K.wk)*7)).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})})`:''}</p>
  ${p.kgw*1>1?'<p class="err">Over 1 kg/week is aggressive; consider a slower pace.</p>':''}
  <p class="mu">Custom overrides (leave blank to use calculated values; auto target is ${K.auto} kcal):</p><div class="grid">${f('maintO','Maintenance kcal')}${f('calO','Daily target kcal')}${f('protO','Protein target g')}</div></div>
- <div class="card"><h2>AI settings</h2><p class="mu">The AI estimates need your own Anthropic API key (console.anthropic.com). It is stored only on this phone and is not part of backups.</p><input type="password" placeholder="sk-ant-..." value="${esc(getKey())}" data-h="apikey"></div>
+ <div class="card"><h2>AI settings</h2><p class="mu">Free option: create a key at aistudio.google.com/apikey and paste it as the Gemini key. Without any key, FitFuel uses its built-in food list and workout estimates. Keys stay on this phone only and are not part of backups.</p><label>Gemini API key (free)</label><input type="password" placeholder="AIza..." value="${esc(gk())}" data-h="gkey"><label style="margin-top:8px">Anthropic API key (optional)</label><input type="password" placeholder="sk-ant-..." value="${esc(getKey())}" data-h="apikey"></div>
  <div class="card"><h2>Backup & restore</h2><p class="mu">Save a backup of all your logs, weigh-ins and goals, or restore one. Importing merges into your current data (same dates are replaced).</p><div class="row"><button class="b" data-c="exp">Export backup</button><button class="g" data-c="showTxt">Show text to copy</button><label class="g" style="display:inline-block;margin:0">Import file<input type="file" accept=".json,.txt" data-h="impFile" style="display:none"></label></div>${exportTxt?`<textarea readonly>${esc(exportTxt)}</textarea>`:''}<textarea id="pj" placeholder="Or paste backup text here"></textarea><div class="row"><button class="g" data-c="impPaste">Import pasted text</button></div>${msg2?`<p class="mu">${esc(msg2)}</p>`:''}<div class="row"><button class="g" data-c="clear" style="color:var(--bad)">${clr?'Tap again to delete ALL logs':'Clear all logs'}</button></div></div>`}
 function wChart(K){const k=Object.keys(S.wts).filter(d=>d>='2020-01-01'&&d<=todayS()).sort(),tw=+S.p.tw;if(!k.length)return '<div class="card"><h2>Weight vs target</h2><p class="mu">Save weigh-ins on the Today tab to see your graph.</p></div>';
  const pts=k.map(d=>({t:pd(d).getTime(),w:S.wts[d]})),last=pts[pts.length-1],D=864e5;
